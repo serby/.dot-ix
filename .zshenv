@@ -45,6 +45,22 @@ if [[ -n "$ZSH_PROFILE" ]]; then
   _zsh_profile_mark zshenv:start
 fi
 
+#
+# Recover from an unusable working directory, before anything that resolves the cwd.
+# iTerm restores a session into its previous directory ("Recycle"), and a restored path
+# under a TCC-protected folder (~/Documents, ~/Desktop, ~/Downloads) can return EPERM
+# for a while after login. Everything that calls getcwd() then fails in a chain: brew
+# refuses to run, so `brew shellenv` never executes, so /opt/homebrew/{bin,sbin} never
+# reach PATH, so `rbenv init` reports command not found. mise warns per invocation.
+#
+if [[ ! -d . || ! -r . || ! -x . ]]; then
+  _zsh_bad_cwd="${PWD:-unknown}"
+  [[ "$_zsh_bad_cwd" == "." ]] && _zsh_bad_cwd="unknown"
+  builtin cd -q -- "$HOME" 2>/dev/null || builtin cd -q -- /
+  [[ -o interactive ]] && print -u2 -- "zsh: working directory not accessible ($_zsh_bad_cwd); moved to $PWD"
+  unset _zsh_bad_cwd
+fi
+
 # Ensure path arrays do not contain duplicates.
 typeset -gU cdpath fpath mailpath path
 
@@ -61,6 +77,13 @@ typeset -gU cdpath fpath mailpath path
 # Sets HOMEBREW_PREFIX, MANPATH, INFOPATH, and prepends /opt/homebrew/{bin,sbin}.
 if [[ -x /opt/homebrew/bin/brew ]]; then
   eval "$(/opt/homebrew/bin/brew shellenv)"
+  # brew exits non-zero and prints nothing useful when it cannot resolve the cwd.
+  # Set the same PATH entries directly so one bad directory cannot strip Homebrew
+  # (and everything installed through it, such as rbenv) out of the environment.
+  if [[ -z "$HOMEBREW_PREFIX" ]]; then
+    export HOMEBREW_PREFIX=/opt/homebrew HOMEBREW_CELLAR=/opt/homebrew/Cellar HOMEBREW_REPOSITORY=/opt/homebrew
+    path=(/opt/homebrew/bin /opt/homebrew/sbin $path)
+  fi
 fi
 
 #
