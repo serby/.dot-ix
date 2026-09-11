@@ -1,20 +1,74 @@
-#!/bin/sh
-# Cross-platform tool installs (Darwin + Linux).
+#!/usr/bin/env bash
+set -euo pipefail
 
-echo Installing mise
-# mise is a polyglot tool-version manager. Replaces nvm for Node, pyenv for
-# Python, etc. The installer drops mise into ~/.local/bin and shims into
-# ~/.local/share/mise/shims (which .zshenv adds to PATH).
-curl -fsSL https://mise.run | sh
+dry_run="${IX_DRY_RUN:-0}"
 
-# Make mise available for the rest of this script.
-export PATH="$HOME/.local/bin:$PATH"
+if [[ "${1:-}" == "--dry-run" ]]; then
+  dry_run=1
+  shift
+fi
 
-echo Installing Node.js LTS via mise
-mise use --global node@lts
+if (($#)); then
+  printf 'Usage: %s [--dry-run]\n' "$0" >&2
+  exit 2
+fi
 
-echo Installing Bun
-curl -fsSL https://bun.sh/install | bash
+run() {
+  if ((dry_run)); then
+    printf '[dry-run]'
+    printf ' %q' "$@"
+    printf '\n'
+  else
+    "$@"
+  fi
+}
 
-echo Installing Rust
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+require_curl() {
+  if ! command -v curl >/dev/null 2>&1; then
+    printf 'curl is required to install missing tools.\n' >&2
+    exit 1
+  fi
+}
+
+# Include the paths used by these installers so an existing installation is
+# detected even when this script is launched from a non-interactive shell.
+export PATH="$HOME/.local/bin:$HOME/.bun/bin:$HOME/.cargo/bin:$PATH"
+
+if command -v mise >/dev/null 2>&1; then
+  printf 'mise already installed.\n'
+else
+  printf 'Installing mise\n'
+  if ((dry_run)); then
+    printf '[dry-run] curl -fsSL https://mise.run | sh\n'
+  else
+    require_curl
+    curl -fsSL https://mise.run | sh
+  fi
+fi
+
+printf 'Ensuring Node.js LTS via mise\n'
+run mise use --global node@lts
+
+if command -v bun >/dev/null 2>&1; then
+  printf 'Bun already installed.\n'
+else
+  printf 'Installing Bun\n'
+  if ((dry_run)); then
+    printf '[dry-run] curl -fsSL https://bun.sh/install | bash\n'
+  else
+    require_curl
+    curl -fsSL https://bun.sh/install | bash
+  fi
+fi
+
+if command -v rustup >/dev/null 2>&1; then
+  printf 'Rust already installed.\n'
+else
+  printf 'Installing Rust\n'
+  if ((dry_run)); then
+    printf '[dry-run] curl --proto =https --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y\n'
+  else
+    require_curl
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+  fi
+fi
