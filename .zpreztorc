@@ -50,6 +50,21 @@ zstyle ':prezto:module:editor' key-bindings 'emacs'
 # zstyle ':prezto:module:editor' dot-expansion 'yes'
 
 #
+# History
+#
+
+# Keep history in a writable state directory. The home directory has a
+# delete-deny ACL, which prevents zsh from managing a top-level history lock.
+zsh_history_dir="${XDG_STATE_HOME:-$HOME/.local/state}/zsh"
+if [[ ! -d "$zsh_history_dir" ]]; then
+  command mkdir -p -m 700 "$zsh_history_dir"
+fi
+zstyle ':prezto:module:history' histfile "$zsh_history_dir/history"
+zstyle ':prezto:module:history' histsize '10000'
+zstyle ':prezto:module:history' savehist '10000'
+unset zsh_history_dir
+
+#
 # Git
 #
 
