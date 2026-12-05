@@ -1,0 +1,26 @@
+" dot-ix vimrc. Sourced from ~/.vimrc.
+" Uses the Awesome Vim setup (~/.vim_runtime, installed by install.sh) when present,
+" otherwise a small set of sane defaults. Personal tweaks: ~/.vim_runtime/my_configs.vim
+" or ~/.config/dot-ix/vimrc.
+
+if isdirectory(expand('~/.vim_runtime/vimrcs'))
+  set runtimepath+=~/.vim_runtime
+  source ~/.vim_runtime/vimrcs/basic.vim
+  source ~/.vim_runtime/vimrcs/filetypes.vim
+  source ~/.vim_runtime/vimrcs/plugins_config.vim
+  source ~/.vim_runtime/vimrcs/extended.vim
+  silent! source ~/.vim_runtime/my_configs.vim
+else
+  set nocompatible
+  syntax on
+  filetype plugin indent on
+  set number hidden incsearch hlsearch ignorecase smartcase
+  set expandtab shiftwidth=2 softtabstop=2 autoindent
+  set backspace=indent,eol,start
+  set mouse=a
+  set undofile undodir=~/.local/state/vim/undo//
+endif
+
+if filereadable(expand('~/.config/dot-ix/vimrc'))
+  source ~/.config/dot-ix/vimrc
+endif

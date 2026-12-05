@@ -1,0 +1,7 @@
+# Example local git config: copy to ~/.config/dot-ix/gitconfig.
+[user]
+	name = Your Name
+	email = you@example.com
+
+# [credential]
+# 	helper = osxkeychain

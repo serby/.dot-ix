@@ -1,0 +1,83 @@
+# dot-ix git config. Included from ~/.gitconfig; settings there (and in the local layer
+# include at the bottom of this file) win over these.
+#
+# Identity is deliberately not set here: put [user] name/email in
+# ~/.config/dot-ix/gitconfig. useConfigOnly stops git guessing an address from the
+# hostname when it is missing.
+
+[user]
+	useConfigOnly = true
+
+[init]
+	defaultBranch = main
+
+[core]
+	ignorecase = false
+
+[color]
+	ui = auto
+
+[alias]
+	lg = log --graph --pretty=format:'%C(red)%h%C(reset) -%C(yellow)%d%C(reset) %s %C(green)(%cr) %C(bold blue)<%an>%C(reset)' --abbrev-commit --date=relative
+	my = !git log --pretty=format:'%C(red)%h%C(reset) -%C(yellow)%d%C(reset) %s %C(green)(%ad)%C(reset)' --abbrev-commit --date=short --reverse --all --since=1.month.ago --author=\"$(git config user.name)\"
+	ci = commit
+	co = checkout
+	sw = switch
+	st = status -sb
+	br = branch
+	pl = pull --ff-only
+	mg = merge --ff-only
+	last = log -1 --stat
+	unstage = restore --staged
+	amend = commit --amend --no-edit
+	wip = !git add -A && git commit -m wip --no-verify
+	recent = branch --sort=-committerdate --format='%(committerdate:relative)%09%(refname:short)'
+	prompt = true
+
+[push]
+	default = current
+	autoSetupRemote = true
+	followTags = true
+
+[pull]
+	ff = only
+
+[fetch]
+	prune = true
+
+[rebase]
+	autoStash = true
+	autoSquash = true
+	updateRefs = true
+
+[merge]
+	conflictStyle = zdiff3
+
+[diff]
+	algorithm = histogram
+	colorMoved = default
+	renames = copies
+
+[rerere]
+	enabled = true
+
+[branch]
+	sort = -committerdate
+
+[tag]
+	sort = version:refname
+
+[help]
+	autocorrect = prompt
+
+[http]
+	postBuffer = 524288000
+
+# delta: used as the pager when installed (see zsh/zshenv); harmless otherwise.
+[delta]
+	navigate = true
+	line-numbers = true
+
+# Local and work settings (identity, credential helpers, diff/merge tools). Missing is fine.
+[include]
+	path = ~/.config/dot-ix/gitconfig

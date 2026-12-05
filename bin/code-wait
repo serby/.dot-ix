@@ -1,2 +1,7 @@
-#!/bin/bash
-/usr/local/bin/code --wait "$@"
+#!/bin/sh
+# EDITOR wrapper for VS Code: waits for the file to close, so git, crontab and friends
+# can use it. Falls back to vim when `code` is unavailable.
+if command -v code >/dev/null 2>&1; then
+  exec code --wait "$@"
+fi
+exec "${DOTIX_FALLBACK_EDITOR:-vim}" "$@"

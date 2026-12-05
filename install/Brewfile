@@ -1,0 +1,16 @@
+# macOS packages (brew bundle). zsh comes with macOS; CLI tools such as starship, fzf
+# and eza come from mise (mise/config.toml) so versions match Linux.
+brew "git"
+brew "tmux"
+brew "mise"
+brew "htop"
+brew "tldr"
+brew "jq"
+brew "sqlite"
+brew "telnet"
+
+# Media tools used by bin/resize, bin/shrink-video and imageinfo.
+brew "ffmpeg"
+brew "gifsicle"
+brew "graphicsmagick"
+brew "yt-dlp"

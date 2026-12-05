@@ -1,0 +1,113 @@
+# dot-ix zshenv: read by EVERY zsh (login, interactive, scripts, IDE and agent subshells).
+#
+# Only environment belongs here: PATH, tool homes, editor, locale. Keep it fast and
+# silent. Interactive UX (prompt, aliases, completion) lives in zshrc.
+#
+# Machine- or work-specific environment goes in ~/.config/dot-ix/env.d/*.zsh, which is
+# sourced at the end of this file. See ~/.dot-ix/README.md.
+
+# Repo root, resolved from this file so a checkout anywhere works (handy for testing).
+export DOTIX_HOME="${${(%):-%x}:A:h:h}"
+
+# XDG base directories. Defaults are set as shell variables only (not exported) so a
+# child shell with a different HOME, such as a sandbox, works out its own.
+: ${XDG_CONFIG_HOME:=$HOME/.config} ${XDG_CACHE_HOME:=$HOME/.cache}
+: ${XDG_DATA_HOME:=$HOME/.local/share} ${XDG_STATE_HOME:=$HOME/.local/state}
+DOTIX_LOCAL="$XDG_CONFIG_HOME/dot-ix"
+
+# Recover from an unreadable working directory before anything calls getcwd().
+# Terminals restore sessions into their last directory, and on macOS a TCC-protected
+# folder (~/Documents, ~/Desktop) can return EPERM for a while after login, which
+# breaks brew, mise and anything else that resolves the cwd.
+if [[ ! -d . || ! -r . || ! -x . ]]; then
+  _dotix_bad_cwd="${PWD:-unknown}"
+  builtin cd -q -- "$HOME" 2>/dev/null || builtin cd -q -- /
+  [[ -o interactive ]] && print -u2 -- "zsh: working directory not accessible ($_dotix_bad_cwd); moved to $PWD"
+  unset _dotix_bad_cwd
+fi
+
+typeset -gU path fpath cdpath
+
+# dotix_path_prepend DIR...: put existing directories at the front of PATH, in the order
+# given. Calls are recorded so zprofile can replay them after macOS path_helper has
+# reordered PATH in login shells. Use this from env.d files too.
+typeset -ga _dotix_path_front
+dotix_path_prepend() {
+  local dir
+  for dir in "${(@Oa)@}"; do
+    [[ -d "$dir" ]] || continue
+    _dotix_path_front+=("$dir")
+    path=("$dir" $path)
+  done
+}
+_dotix_path_reapply() {
+  local dir
+  for dir in $_dotix_path_front; do path=("$dir" $path); done
+}
+
+# Homebrew (macOS arm64/x86_64, Linuxbrew). Set directly rather than via `brew shellenv`:
+# faster, and it still works when the cwd is unreadable.
+for _dotix_brew in /opt/homebrew /usr/local /home/linuxbrew/.linuxbrew; do
+  if [[ -x "$_dotix_brew/bin/brew" ]]; then
+    export HOMEBREW_PREFIX="$_dotix_brew"
+    export HOMEBREW_CELLAR="$_dotix_brew/Cellar"
+    export HOMEBREW_REPOSITORY="$_dotix_brew"
+    [[ "$_dotix_brew" == /usr/local ]] && export HOMEBREW_REPOSITORY=/usr/local/Homebrew
+    [[ "$_dotix_brew" == /home/linuxbrew/.linuxbrew ]] && export HOMEBREW_REPOSITORY="$_dotix_brew/Homebrew"
+    dotix_path_prepend "$_dotix_brew/bin" "$_dotix_brew/sbin"
+    # Trailing ':' keeps the system man and info directories.
+    [[ ":$MANPATH:" == *":$_dotix_brew/share/man:"* ]] || export MANPATH="$_dotix_brew/share/man${MANPATH+:$MANPATH}:"
+    [[ ":$INFOPATH:" == *":$_dotix_brew/share/info:"* ]] || export INFOPATH="$_dotix_brew/share/info:${INFOPATH:-}"
+    break
+  fi
+done
+unset _dotix_brew
+export HOMEBREW_NO_ANALYTICS=1 HOMEBREW_NO_ENV_HINTS=1
+
+# User PATH, highest priority first. Missing directories are skipped.
+dotix_path_prepend \
+  "$DOTIX_LOCAL/bin" \
+  "$HOME/bin" \
+  "$HOME/.bin" \
+  "$DOTIX_HOME/bin" \
+  "$HOME/.local/bin" \
+  "$HOME/.bun/bin" \
+  "$HOME/.cargo/bin"
+
+# mise shims go first so mise-managed tools win in every shell, including the
+# non-interactive ones that never run `mise activate`.
+dotix_path_prepend "$XDG_DATA_HOME/mise/shims"
+
+# Swift toolchain manager.
+[[ -f "$HOME/.swiftly/env.sh" ]] && source "$HOME/.swiftly/env.sh"
+
+export BUN_INSTALL="$HOME/.bun"
+
+# Locale, editor, pager.
+export LANG="${LANG:-en_US.UTF-8}"
+if [[ "$TERM_PROGRAM" == vscode ]] || { (( $+commands[code] )) && [[ -z "$SSH_CONNECTION" ]]; }; then
+  export EDITOR=code-wait
+elif (( $+commands[nvim] )); then
+  export EDITOR=nvim
+else
+  export EDITOR=vim
+fi
+export VISUAL="$EDITOR"
+export PAGER=less
+export LESS='-F -g -i -M -R -S -w -X -z-4'
+export LESSHISTFILE="$XDG_STATE_HOME/less/history"
+if (( $+commands[lesspipe.sh] )); then
+  export LESSOPEN="| lesspipe.sh %s 2>&-"
+elif (( $+commands[lesspipe] )); then
+  export LESSOPEN="| lesspipe %s 2>&-"
+fi
+(( $+commands[delta] )) && export GIT_PAGER=delta
+(( $+commands[bat] )) && export MANPAGER="sh -c 'col -bx | bat -l man -p'" MANROFFOPT='-c'
+
+[[ "$OSTYPE" == darwin* ]] && export BROWSER=open
+
+# Local and work layers: ~/.config/dot-ix/env.d/*.zsh, in name order.
+for _dotix_file in "$DOTIX_LOCAL"/env.d/*.zsh(N); do
+  source "$_dotix_file"
+done
+unset _dotix_file

@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# dotix: manage the dot-ix setup.
+#
+#   dotix update     pull dot-ix, update zsh and tmux plugins and mise tools, clear caches
+#   dotix doctor     check what is installed, linked and loaded
+#   dotix bench [N]  time N interactive zsh start-ups (default 10)
+#   dotix edit       open the dot-ix checkout in $EDITOR
+#   dotix local      print the local layer directory (cd "$(dotix local)")
+#   dotix try        start a throwaway zsh using this checkout, without installing it
+set -euo pipefail
+
+dotix_home="${DOTIX_HOME:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)}"
+local_dir="${DOTIX_LOCAL:-${XDG_CONFIG_HOME:-$HOME/.config}/dot-ix}"
+data_dir="${XDG_DATA_HOME:-$HOME/.local/share}"
+cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/dot-ix"
+plugin_dir="$data_dir/dot-ix/plugins"
+tpm_dir="$data_dir/tmux/plugins/tpm"
+
+have() { command -v "$1" >/dev/null 2>&1; }
+say() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
+ok() { printf '  \033[32mok\033[0m   %s\n' "$*"; }
+warn() { printf '  \033[33mwarn\033[0m %s\n' "$*"; }
+bad() { printf '  \033[31mfail\033[0m %s\n' "$*"; }
+
+update_plugins() {
+  local repo name
+  mkdir -p "$plugin_dir"
+  while read -r repo; do
+    [[ -z "$repo" || "$repo" == \#* ]] && continue
+    name="${repo##*/}"
+    if [[ -d "$plugin_dir/$name/.git" ]]; then
+      git -C "$plugin_dir/$name" pull --ff-only --quiet && ok "zsh plugin $repo"
+    else
+      git clone --depth 1 --quiet "https://github.com/$repo.git" "$plugin_dir/$name" && ok "zsh plugin $repo (new)"
+    fi
+  done < "$dotix_home/zsh/plugins.txt"
+}
+
+cmd_update() {
+  say "dot-ix"
+  if git -C "$dotix_home" diff --quiet && git -C "$dotix_home" diff --cached --quiet; then
+    git -C "$dotix_home" pull --ff-only --quiet && ok "pulled $(git -C "$dotix_home" rev-parse --short HEAD)"
+  else
+    warn "local changes in $dotix_home; skipped git pull"
+  fi
+  say "zsh plugins"
+  update_plugins
+  say "tmux plugins"
+  local dir
+  for dir in "$data_dir/tmux/plugins"/*/; do
+    [[ -d "$dir/.git" ]] || continue
+    git -C "$dir" pull --ff-only --quiet && ok "tmux plugin $(basename "$dir")"
+  done
+  say "mise tools"
+  if have mise; then mise install --yes >/dev/null 2>&1 && ok "mise install" || warn "mise install reported problems; run: mise install"; fi
+  rm -rf "$cache_dir/init" "$cache_dir/starship.toml"
+  ok "cleared init caches; open a new shell or run: exec zsh"
+}
+
+cmd_doctor() {
+  local fails=0
+  say "dot-ix at $dotix_home ($(git -C "$dotix_home" rev-parse --abbrev-ref HEAD 2>/dev/null) $(git -C "$dotix_home" rev-parse --short HEAD 2>/dev/null))"
+  for f in .zshenv .zprofile .zshrc .tmux.conf .gitconfig .vimrc; do
+    if [[ -f "$HOME/$f" ]] && grep -q 'Loads dot-ix\.' "$HOME/$f"; then ok "~/$f loads dot-ix"
+    else bad "~/$f does not load dot-ix (run install.sh)"; fails=$((fails + 1)); fi
+  done
+  say "tools"
+  for t in zsh tmux git mise starship fzf zoxide eza bat fd rg delta; do
+    if have "$t"; then ok "$t $({ "$t" --version || "$t" -V; } 2>/dev/null | grep -Eo '[0-9]+(\.[0-9]+)+[a-z]?' | head -1)"
+    else warn "$t missing"; fi
+  done
+  if have tmux; then
+    local v; v=$(tmux -V | grep -Eo '[0-9]+\.[0-9]+' | head -1)
+    awk -v v="$v" 'BEGIN { split(v, x, "."); exit !(x[1] > 3 || (x[1] == 3 && x[2] >= 3)) }' || { bad "tmux $v is older than 3.3"; fails=$((fails + 1)); }
+  fi
+  say "plugins"
+  while read -r repo; do
+    [[ -z "$repo" || "$repo" == \#* ]] && continue
+    [[ -d "$plugin_dir/${repo##*/}" ]] && ok "$repo" || warn "$repo not cloned (dotix update)"
+  done < "$dotix_home/zsh/plugins.txt"
+  [[ -x "$tpm_dir/tpm" ]] && ok "tmux plugins (TPM)" || warn "tmux plugins not installed (install.sh)"
+  say "local layer: $local_dir"
+  if [[ -d "$local_dir" ]]; then
+    local n
+    for d in env.d rc.d tmux.d starship.d bin; do
+      [[ -d "$local_dir/$d" ]] || { warn "$d: missing"; continue; }
+      n=$(find "$local_dir/$d" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')
+      ok "$d: $n item(s)"
+    done
+    [[ -f "$local_dir/gitconfig" ]] && ok "gitconfig" || warn "no gitconfig (git user.email unset?)"
+  else
+    warn "missing; see $dotix_home/local.example"
+  fi
+  say "shell start-up"
+  cmd_bench 3
+  return "$fails"
+}
+
+cmd_bench() {
+  local n="${1:-10}" i start end total=0 ms
+  for ((i = 0; i < n; i++)); do
+    start=$(perl -MTime::HiRes=time -e 'printf "%.3f", time')
+    zsh -i -c exit </dev/null >/dev/null 2>&1
+    end=$(perl -MTime::HiRes=time -e 'printf "%.3f", time')
+    ms=$(awk -v s="$start" -v e="$end" 'BEGIN { printf "%d", (e - s) * 1000 }')
+    total=$((total + ms))
+  done
+  ok "zsh -i: $((total / n)) ms average over $n runs"
+}
+
+cmd_try() {
+  local tmp
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/dotix-try.XXXXXX")
+  printf 'source %q\n' "$dotix_home/zsh/zshenv" > "$tmp/.zshenv"
+  printf 'source %q\n' "$dotix_home/zsh/zprofile" > "$tmp/.zprofile"
+  printf 'source %q\n' "$dotix_home/zsh/zshrc" > "$tmp/.zshrc"
+  printf 'DOTIX="%s"\nsource-file "%s/tmux/tmux.conf"\n' "$dotix_home" "$dotix_home" > "$tmp/tmux.conf"
+  say "Trying $dotix_home (exit to return; nothing is installed)"
+  printf '    tmux too (from that shell): tmux -L dotix-try -f "$ZDOTDIR/tmux.conf"\n'
+  DOTIX_HOME="$dotix_home" ZDOTDIR="$tmp" zsh -l || true
+  rm -rf "$tmp"
+}
+
+case "${1:-}" in
+  update) cmd_update ;;
+  doctor) cmd_doctor ;;
+  bench) cmd_bench "${2:-10}" ;;
+  edit) exec "${EDITOR:-vim}" "$dotix_home" ;;
+  local) printf '%s\n' "$local_dir" ;;
+  try) cmd_try ;;
+  -h|--help|'') sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) printf 'dotix: unknown command %s\n' "$1" >&2; exit 2 ;;
+esac

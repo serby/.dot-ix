@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# find-large-files SIZE_MB [DIR]: list files bigger than SIZE_MB, largest first.
+# Uses Spotlight on macOS when no DIR is given (fast, whole disk), find otherwise.
+set -euo pipefail
+
+if [[ $# -lt 1 ]]; then
+  printf 'Usage: %s <size-in-mb> [dir]\n' "${0##*/}" >&2
+  exit 2
+fi
+
+size_mb="$1"
+dir="${2:-}"
+
+size_of() {
+  if stat -f%z "$1" >/dev/null 2>&1; then stat -f%z "$1"; else stat -c%s "$1"; fi
+}
+
+if [[ -z "$dir" && "$(uname -s)" == Darwin ]]; then
+  mdfind "kMDItemFSSize > $((size_mb * 1024 * 1024))"
+else
+  find "${dir:-$HOME}" -xdev -type f -size +"${size_mb}"M 2>/dev/null
+fi | while IFS= read -r file; do
+  [[ -f "$file" ]] || continue
+  awk -v b="$(size_of "$file")" -v f="$file" 'BEGIN { printf "%10.1f MB\t%s\n", b / 1048576, f }'
+done | sort -rn

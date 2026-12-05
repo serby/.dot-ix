@@ -1,0 +1,12 @@
+# CLI tools for the shell and tmux setup, the same versions on macOS and Linux.
+# Linked by install.sh to ~/.config/mise/conf.d/dot-ix.toml, so it sits alongside your
+# own ~/.config/mise/config.toml (languages and project tools stay there).
+[tools]
+starship = "latest"
+fzf = "latest"
+zoxide = "latest"
+bat = "latest"
+fd = "latest"
+ripgrep = "latest"
+delta = "latest"
+eza = "latest"

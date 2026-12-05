@@ -1,0 +1,6 @@
+# dot-ix zprofile: login shells only, after zshenv and the system /etc/zprofile.
+#
+# On macOS /etc/zprofile runs path_helper, which moves the system directories back
+# in front of everything zshenv added. Replay the recorded prepends so Homebrew, mise
+# and the user/local bin directories keep their priority in login shells.
+(( ${+functions[_dotix_path_reapply]} )) && _dotix_path_reapply

@@ -1,0 +1,62 @@
+# dot-ix zshrc: interactive shells only. Sourced from ~/.zshrc.
+#
+# Load order: options and history, completion, plugins, tool integrations, key
+# bindings, aliases and functions, terminal integration, OS layer, prompt, then the
+# local layer (~/.config/dot-ix/rc.d/*.zsh) so it can override anything above.
+#
+# Profile startup with:  DOTIX_PROFILE=1 zsh -i -c exit
+
+[[ -n "$DOTIX_PROFILE" ]] && zmodload zsh/zprof
+
+# Guard against being sourced twice (for example by a tool that also sources ~/.zshrc).
+[[ -n "$_DOTIX_ZSHRC_LOADED" ]] && return
+_DOTIX_ZSHRC_LOADED=1
+
+: ${DOTIX_HOME:=${${(%):-%x}:A:h:h}}
+: ${DOTIX_LOCAL:=${XDG_CONFIG_HOME:-$HOME/.config}/dot-ix}
+_dotix_zsh="$DOTIX_HOME/zsh"
+_dotix_plugins="$XDG_DATA_HOME/dot-ix/plugins"
+
+# _dotix_cache_eval NAME COMMAND...: source the output of COMMAND (an init script such as
+# `starship init zsh`), cached until the binary or its mise install directory changes.
+# Saves 5-50 ms per tool per shell. `dotix update` clears the cache.
+_dotix_cache_eval() {
+  local name="$1"; shift
+  local bin="${commands[$1]}"
+  [[ -n "$bin" ]] || return 1
+  local cache="$XDG_CACHE_HOME/dot-ix/init/$name.zsh"
+  local installs="$XDG_DATA_HOME/mise/installs/$1"
+  if [[ ! -s "$cache" || "${bin:A}" -nt "$cache" || ( -d "$installs" && "$installs" -nt "$cache" ) ]]; then
+    [[ -d "${cache:h}" ]] || mkdir -p "${cache:h}"
+    # Write then rename, so shells starting at the same time never read half a file.
+    "$@" >| "$cache.$$" 2>/dev/null && command mv -f "$cache.$$" "$cache" || { command rm -f "$cache.$$"; return 1 }
+  fi
+  source "$cache"
+}
+
+# _dotix_plugin REPO [FILE]: source a plugin cloned by install.sh / `dotix update`.
+# Missing plugins are skipped silently so a half-installed machine still starts cleanly.
+_dotix_plugin() {
+  local dir="$_dotix_plugins/${1:t}"
+  local file="${2:-${1:t}.plugin.zsh}"
+  [[ -r "$dir/$file" ]] || return 1
+  source "$dir/$file"
+}
+
+for _dotix_file in "$_dotix_zsh"/lib/*.zsh; do
+  source "$_dotix_file"
+done
+
+case "$OSTYPE" in
+  darwin*) source "$_dotix_zsh/os/darwin.zsh" ;;
+  linux*)  source "$_dotix_zsh/os/linux.zsh" ;;
+esac
+
+# Local and work layers: ~/.config/dot-ix/rc.d/*.zsh, in name order.
+for _dotix_file in "$DOTIX_LOCAL"/rc.d/*.zsh(N); do
+  source "$_dotix_file"
+done
+unset _dotix_file
+
+[[ -n "$DOTIX_PROFILE" ]] && zprof
+true

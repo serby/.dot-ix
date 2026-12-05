@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# clip: copy stdin to the clipboard, or paste it with --paste. Same command on macOS
+# and Linux.
+#
+#   echo hi | clip      copy
+#   clip --paste        paste (alias: clip -o)
+#
+# Copy order: pbcopy (macOS), wl-copy (Wayland), xclip / xsel (X11), then OSC 52 to
+# the terminal, which reaches the local clipboard through SSH and tmux.
+set -euo pipefail
+
+have() { command -v "$1" >/dev/null 2>&1; }
+
+paste() {
+  if have pbpaste; then pbpaste
+  elif [[ -n "${WAYLAND_DISPLAY:-}" ]] && have wl-paste; then wl-paste --no-newline
+  elif [[ -n "${DISPLAY:-}" ]] && have xclip; then xclip -selection clipboard -o
+  elif [[ -n "${DISPLAY:-}" ]] && have xsel; then xsel --clipboard --output
+  else
+    printf 'clip: no clipboard reader here (OSC 52 paste is not supported); paste with your terminal instead.\n' >&2
+    exit 1
+  fi
+}
+
+osc52() {
+  local data
+  data=$(base64 | tr -d '\n')
+  local seq=$'\e]52;c;'"$data"$'\a'
+  # Inside tmux this plain sequence is enough: with set-clipboard on, tmux stores it as a
+  # paste buffer and forwards it to the outer terminal.
+  # No terminal (for example when tmux runs this as copy-command): tmux sends its own
+  # OSC 52, so there is nothing more to do.
+  { printf '%s' "$seq" > /dev/tty; } 2>/dev/null || true
+}
+
+copy() {
+  if have pbcopy; then pbcopy
+  elif [[ -n "${WAYLAND_DISPLAY:-}" ]] && have wl-copy; then wl-copy
+  elif [[ -n "${DISPLAY:-}" ]] && have xclip; then xclip -selection clipboard -in
+  elif [[ -n "${DISPLAY:-}" ]] && have xsel; then xsel --clipboard --input
+  else osc52
+  fi
+}
+
+case "${1:-}" in
+  -o|--paste|-p) paste ;;
+  -h|--help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' ;;
+  '') copy ;;
+  *) printf 'Usage: clip [--paste]\n' >&2; exit 2 ;;
+esac

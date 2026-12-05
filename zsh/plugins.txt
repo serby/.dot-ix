@@ -1,0 +1,8 @@
+# zsh plugins: one GitHub owner/repo per line. Cloned by install.sh and updated by
+# `dotix update` into $XDG_DATA_HOME/dot-ix/plugins/<repo>. Loading and order are in
+# zsh/lib/30-plugins.zsh and zsh/lib/20-completion.zsh.
+zsh-users/zsh-completions
+Aloxaf/fzf-tab
+zsh-users/zsh-autosuggestions
+zsh-users/zsh-syntax-highlighting
+zsh-users/zsh-history-substring-search

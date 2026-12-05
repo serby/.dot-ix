@@ -1,0 +1,9 @@
+# Example starship.d file: add new modules only; they appear where ${custom} sits in
+# the base format. Use shell = ["sh"] so the command does not start a full zsh.
+#
+# [custom.hello]
+# command = "echo hi"
+# when = "true"
+# shell = ["sh"]
+# style = "fg:178"
+# format = " [$output]($style)"
