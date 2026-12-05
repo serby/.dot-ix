@@ -92,7 +92,7 @@ install_packages() {
       for prefix in /opt/homebrew /usr/local; do [[ -x "$prefix/bin/brew" ]] && PATH="$prefix/bin:$PATH"; done
     fi
     if have brew; then
-      run env HOMEBREW_NO_AUTO_UPDATE=1 brew bundle --no-upgrade --file="$repo_root/install/Brewfile"
+      run env HOMEBREW_NO_AUTO_UPDATE=1 brew bundle --no-upgrade --file="$repo_root/install/Brewfile" || warn "some Homebrew packages failed to install; see above"
     fi
     return
   fi
